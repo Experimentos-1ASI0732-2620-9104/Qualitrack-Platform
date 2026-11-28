@@ -102,9 +102,20 @@ CORS is applied by `WebSecurityConfiguration` and reads its origins from `applic
 
 ## Deployment
 
-This repository has no deployment workflow. Build and run the Docker image as shown above.
+The API runs on Azure Container Apps with an Azure Database for MySQL flexible server. The workflow [`deploy-azure.yml`](.github/workflows/deploy-azure.yml) runs on every `v*` tag and can also be started manually: it builds the Docker image, pushes it to Azure Container Registry and updates the Container App with it. It signs in to Azure with OpenID Connect through a user-assigned managed identity, so the repository stores no Azure password.
 
-The production profile keeps `ddl-auto=none`. Before deploying version 1.1.0, create the table `iam_edge_gateway_api_keys` and the indexes `idx_deviation_alerts_open_incident` and `idx_deviation_alerts_environment` on the production database.
+| Type (environment `production`) | Name | Value |
+|---|---|---|
+| Secret | `AZURE_CLIENT_ID` | Client id of the managed identity |
+| Secret | `AZURE_TENANT_ID` | Microsoft Entra tenant id |
+| Secret | `AZURE_SUBSCRIPTION_ID` | Azure subscription id |
+| Variable | `ACR_NAME` | Name of the Azure Container Registry |
+| Variable | `AZURE_RESOURCE_GROUP` | Resource group of the Container App |
+| Variable | `CONTAINER_APP_NAME` | Name of the Container App |
+
+The variables of the [Configuration](#configuration) are set on the Container App. `DATABASE_PASSWORD`, `JWT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `RESEND_API_KEY` reference Container App secrets.
+
+The production profile keeps `ddl-auto=none`. On an empty database, start one revision with `SPRING_JPA_HIBERNATE_DDL_AUTO=update` to create the schema, then remove that variable. Before deploying version 1.1.0 on an existing database, create the table `iam_edge_gateway_api_keys` and the indexes `idx_deviation_alerts_open_incident` and `idx_deviation_alerts_environment`.
 
 ## Branching
 

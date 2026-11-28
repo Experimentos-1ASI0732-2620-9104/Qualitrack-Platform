@@ -1,0 +1,55 @@
+# Builds the Docker image of the QualiTrack Platform API, pushes it to Azure Container Registry and deploys it to
+# Azure Container Apps.
+# GitHub environment "production":
+#   Secrets   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID -> user-assigned managed identity with a federated
+#             credential for this repository and environment (OpenID Connect, no password is stored)
+#   Variables ACR_NAME, AZURE_RESOURCE_GROUP, CONTAINER_APP_NAME
+name: Deploy to Azure Container Apps
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/qualitrack-platform
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign in to Azure Container Registry
+        run: az acr login --name "${{ vars.ACR_NAME }}"
+
+      # A version tag names the image; a manual run uses the commit.
+      - name: Build and push the image
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          [ "$GITHUB_REF_TYPE" = tag ] || TAG="${GITHUB_SHA::12}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          docker build -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
+          docker push --all-tags "$IMAGE"
+
+      - name: Deploy to Azure Container Apps
+        run: |
+          az containerapp update \
+            --name "${{ vars.CONTAINER_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "$IMAGE:$TAG"
